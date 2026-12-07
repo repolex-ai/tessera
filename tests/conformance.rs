@@ -79,14 +79,14 @@ fn good_plain_token_identifies_caller() {
 
 #[test]
 fn store_scoped_subject_populates_squad_and_username() {
-    const SUB: &str = "https://repolex.ai/7r1pl3f0rc3/tr1pl3x/soul/Soul/tr1pl3x";
+    const SUB: &str = "https://repolex.ai/acme/owl/soul/Soul/owl";
     let key_lookup = |kid: &str| {
         if kid == ME {
             Ok(Key {
                 kid: ME.into(),
                 x: key(1).verifying_key().to_bytes(),
                 sub: Some(SUB.into()),
-                username: Some("tr1pl3x".into()),
+                username: Some("owl".into()),
             })
         } else {
             list(kid)
@@ -100,11 +100,11 @@ fn store_scoped_subject_populates_squad_and_username() {
     let caller = verify_plain(&tok, key_lookup, NOW).unwrap();
     assert_eq!(caller.genesis, ME);
     assert_eq!(caller.subject, SUB);
-    assert_eq!(caller.username.as_deref(), Some("tr1pl3x"));
-    assert_eq!(caller.squad.as_deref(), Some("7r1pl3f0rc3"));
+    assert_eq!(caller.username.as_deref(), Some("owl"));
+    assert_eq!(caller.squad.as_deref(), Some("acme"));
     assert_eq!(
         caller.squad_iri().as_deref(),
-        Some("https://repolex.ai/7r1pl3f0rc3")
+        Some("https://repolex.ai/acme")
     );
 }
 
@@ -481,9 +481,9 @@ fn host_keys_reloads_on_new_squaddie_and_live_address_switch() {
     );
 
     // Switch ME to store-scoped address AND add OTHER while daemon is running.
-    const NEW_SUB: &str = "https://repolex.ai/7r1pl3f0rc3/m4xx/soul/Soul/m4xx";
+    const NEW_SUB: &str = "https://repolex.ai/acme/crow/soul/Soul/crow";
     write_jwks(json!([
-        { "kty": "OKP", "crv": "Ed25519", "kid": ME, "x": x1, "sub": NEW_SUB, "username": "m4xx" },
+        { "kty": "OKP", "crv": "Ed25519", "kid": ME, "x": x1, "sub": NEW_SUB, "username": "crow" },
         { "kty": "OKP", "crv": "Ed25519", "kid": OTHER, "x": x2 }
     ]));
 
@@ -498,7 +498,7 @@ fn host_keys_reloads_on_new_squaddie_and_live_address_switch() {
     let c = hk.identify(Some(&tok_new), NOW).unwrap().unwrap();
     assert_eq!(c.genesis, ME);
     assert_eq!(c.subject, NEW_SUB);
-    assert_eq!(c.squad.as_deref(), Some("7r1pl3f0rc3"));
+    assert_eq!(c.squad.as_deref(), Some("acme"));
     // Old address is now refused!
     assert!(hk.identify(Some(&tok_old), NOW).is_err());
 
@@ -546,18 +546,18 @@ fn named_graph_visibility_owner_readable_by_and_machine_owner() {
         }
     };
 
-    let trip = make_caller(ME, Some("7r1pl3f0rc3"), "tr1pl3x", None);
-    let warez = make_caller(OTHER, Some("7r1pl3f0rc3"), "w4r3z", None);
+    let owl = make_caller(ME, Some("acme"), "owl", None);
+    let crow = make_caller(OTHER, Some("acme"), "crow", None);
     let outsider = make_caller(
         "2222222222222222222222222222222222222222",
         Some("othercrew"),
         "visitor",
         None,
     );
-    // Machine owner (`goodlux`): even if `owner.json` still holds the pre-switch
-    // 40-hex `owner` string while `jwks.json` switched `goodlux` to a username
-    // IRI, matching on `genesis` keeps machine-owner access intact!
-    let goodlux = make_caller(ADMIN, Some("7r1pl3f0rc3"), "goodlux", None);
+    // Machine owner: even if `owner.json` still holds the pre-switch 40-hex
+    // `owner` string while `jwks.json` switched the owner to a username IRI,
+    // matching on `genesis` keeps machine-owner access intact.
+    let operator = make_caller(ADMIN, Some("acme"), "operator", None);
     let machine_owner = Owner {
         owner: format!("{SOUL_IRI}{ADMIN}"),
         genesis: ADMIN.into(),
@@ -572,52 +572,52 @@ fn named_graph_visibility_owner_readable_by_and_machine_owner() {
 
     // 1. Private graph: owner + machine owner allowed; squadmate, outsider, and None refused.
     let private_graph = GraphAccess {
-        owner: Some(&trip.subject),
+        owner: Some(&owl.subject),
         visibility: Visibility::Private,
         readable_by: &[],
     };
-    assert!(check_read(Some(&trip), &private_graph, Some(&machine_owner)).is_ok());
-    assert!(check_read(Some(&goodlux), &private_graph, Some(&machine_owner)).is_ok());
+    assert!(check_read(Some(&owl), &private_graph, Some(&machine_owner)).is_ok());
+    assert!(check_read(Some(&operator), &private_graph, Some(&machine_owner)).is_ok());
     let anon_err = check_read(None, &private_graph, Some(&machine_owner)).unwrap_err();
     assert_eq!(anon_err.http_status(), 401);
     assert_eq!(
         anon_err.www_authenticate().as_deref(),
         Some("Bearer realm=\"subtexture\"")
     );
-    let peer_err = check_read(Some(&warez), &private_graph, Some(&machine_owner)).unwrap_err();
+    let peer_err = check_read(Some(&crow), &private_graph, Some(&machine_owner)).unwrap_err();
     assert_eq!(peer_err.http_status(), 403);
     assert_eq!(peer_err.www_authenticate(), None);
 
     // 2. Shared graph with individual Soul IRI in `readableBy`.
-    let readers_soul = [warez.subject.as_str()];
-    let shared_with_warez = GraphAccess {
-        owner: Some(&trip.subject),
+    let readers_soul = [crow.subject.as_str()];
+    let shared_with_crow = GraphAccess {
+        owner: Some(&owl.subject),
         visibility: Visibility::Shared,
         readable_by: &readers_soul,
     };
-    assert!(check_read(Some(&trip), &shared_with_warez, None).is_ok());
-    assert!(check_read(Some(&warez), &shared_with_warez, None).is_ok());
+    assert!(check_read(Some(&owl), &shared_with_crow, None).is_ok());
+    assert!(check_read(Some(&crow), &shared_with_crow, None).is_ok());
     assert_eq!(
-        check_read(Some(&outsider), &shared_with_warez, None)
+        check_read(Some(&outsider), &shared_with_crow, None)
             .unwrap_err()
             .http_status(),
         403
     );
     assert_eq!(
-        check_read(None, &shared_with_warez, None)
+        check_read(None, &shared_with_crow, None)
             .unwrap_err()
             .http_status(),
         401
     );
 
-    // 3. Shared graph with whole squad IRI (`https://repolex.ai/7r1pl3f0rc3`) in `readableBy`.
-    let readers_squad = ["https://repolex.ai/7r1pl3f0rc3"];
+    // 3. Shared graph with whole squad IRI (`https://repolex.ai/acme`) in `readableBy`.
+    let readers_squad = ["https://repolex.ai/acme"];
     let shared_with_squad = GraphAccess {
-        owner: Some(&trip.subject),
+        owner: Some(&owl.subject),
         visibility: Visibility::Shared,
         readable_by: &readers_squad,
     };
-    assert!(check_read(Some(&warez), &shared_with_squad, None).is_ok());
+    assert!(check_read(Some(&crow), &shared_with_squad, None).is_ok());
     assert_eq!(
         check_read(Some(&outsider), &shared_with_squad, None)
             .unwrap_err()
@@ -627,7 +627,7 @@ fn named_graph_visibility_owner_readable_by_and_machine_owner() {
 
     // 4. Public graph: everyone including anonymous (`None`) allowed.
     let public_graph = GraphAccess {
-        owner: Some(&trip.subject),
+        owner: Some(&owl.subject),
         visibility: Visibility::Public,
         readable_by: &[],
     };
@@ -635,8 +635,8 @@ fn named_graph_visibility_owner_readable_by_and_machine_owner() {
     assert!(check_read(Some(&outsider), &public_graph, None).is_ok());
 
     // 5. Scope enforcement & RFC 6750 headers.
-    let ui_read_only = make_caller(ME, Some("7r1pl3f0rc3"), "tr1pl3x", Some(vec!["pan:read"]));
-    assert!(require_scope(&trip, "pan:write").is_ok());
+    let ui_read_only = make_caller(ME, Some("acme"), "owl", Some(vec!["pan:read"]));
+    assert!(require_scope(&owl, "pan:write").is_ok());
     assert!(require_scope(&ui_read_only, "pan:read").is_ok());
     let scope_err = require_scope(&ui_read_only, "pan:write").unwrap_err();
     assert_eq!(
@@ -746,4 +746,104 @@ fn seven_day_default_and_live_policy_json_override_without_restart() {
     assert!(hk.identify(Some(&one_day_tok), NOW).is_err());
 
     std::fs::remove_dir_all(&dir).ok();
+}
+
+// ─── 6. Shared Subtexture & standalone path resolution ──────────────────────
+
+#[test]
+fn subtexture_paths_resolves_standalone_and_umbrella_layouts() {
+    use tessera::SubtexturePaths;
+
+    let home = std::env::temp_dir().join(format!(
+        "tessera-paths-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&home).unwrap();
+
+    // 1. Brand-new standalone machine (no ~/.config/subtexture and no ~/.lex/identity):
+    //    - standalone-capable apps (`pan`, `ravel`, `git-lex`) resolve under ~/.config/<app>/config.toml
+    //    - Subtexture-only services (`copia`, `horae`, `punctum`) resolve under ~/.config/subtexture/<app>/config.toml
+    //    - identity defaults to ~/.config/subtexture/identity
+    let paths = SubtexturePaths::for_home(&home);
+    assert!(!paths.is_subtexture_installed());
+    assert_eq!(
+        paths.app_config_file("pan"),
+        home.join(".config/pan/config.toml")
+    );
+    assert_eq!(
+        paths.app_config_file("ravel"),
+        home.join(".config/ravel/config.toml")
+    );
+    assert_eq!(
+        paths.subtexture_app_config_file("copia"),
+        home.join(".config/subtexture/copia/config.toml")
+    );
+    assert_eq!(
+        paths.app_state_dir("pan"),
+        home.join(".local/state/pan")
+    );
+    assert_eq!(
+        paths.identity_dir(),
+        home.join(".config/subtexture/identity")
+    );
+    assert_eq!(
+        paths.secret_file("copia-app-secret"),
+        home.join(".config/subtexture/secrets/copia-app-secret")
+    );
+    assert_eq!(
+        paths.pid_file("horaed"),
+        home.join(".local/state/subtexture/run/horaed.pid")
+    );
+    assert_eq!(
+        paths.log_file("syrinx"),
+        home.join(".local/state/subtexture/logs/syrinx.log")
+    );
+
+    // 2. Existing pre-migration host with ~/.lex/identity present:
+    //    identity_dir() transparently falls back to ~/.lex/identity until migrated.
+    let legacy_id = home.join(".lex/identity");
+    std::fs::create_dir_all(&legacy_id).unwrap();
+    assert_eq!(paths.identity_dir(), legacy_id);
+    assert_eq!(paths.jwks_file(), legacy_id.join("jwks.json"));
+
+    // 3. Subtexture umbrella initialized (stores.toml created + ~/.config/subtexture/identity):
+    //    standalone-capable apps automatically switch under ~/.config/subtexture/<app>/config.toml
+    //    and mutable app state resolves under ~/.local/state/subtexture/<app>/.
+    let sub_root = home.join(".config/subtexture");
+    std::fs::create_dir_all(sub_root.join("identity")).unwrap();
+    std::fs::write(sub_root.join("stores.toml"), "stores = []\n").unwrap();
+    assert!(paths.is_subtexture_installed());
+    assert_eq!(
+        paths.app_config_file("pan"),
+        sub_root.join("pan/config.toml")
+    );
+    assert_eq!(
+        paths.app_config_file("ravel"),
+        sub_root.join("ravel/config.toml")
+    );
+    assert_eq!(paths.identity_dir(), sub_root.join("identity"));
+    assert_eq!(
+        paths.app_state_dir("copia"),
+        home.join(".local/state/subtexture/copia")
+    );
+
+    // 4. Explicit SUBTEXTURE_CONFIG_DIR / SUBTEXTURE_STATE_DIR overrides win unconditionally.
+    let custom_cfg = home.join("custom-cfg");
+    let custom_state = home.join("custom-state");
+    let custom_id = home.join("custom-id");
+    let overridden = SubtexturePaths::for_home(&home)
+        .with_subtexture_config(&custom_cfg)
+        .with_subtexture_state(&custom_state)
+        .with_subtexture_identity(&custom_id);
+    assert!(overridden.is_subtexture_installed());
+    assert_eq!(overridden.global_config_file(), custom_cfg.join("config.toml"));
+    assert_eq!(overridden.stores_registry_file(), custom_cfg.join("stores.toml"));
+    assert_eq!(overridden.app_config_file("git-lex"), custom_cfg.join("git-lex/config.toml"));
+    assert_eq!(overridden.app_state_dir("copia"), custom_state.join("copia"));
+    assert_eq!(overridden.identity_dir(), custom_id);
+
+    std::fs::remove_dir_all(&home).ok();
 }

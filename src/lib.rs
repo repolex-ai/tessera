@@ -7,25 +7,30 @@
 //! every daemon (`syrinx`, `pand`, `gitlexd`, `raveld`, `horaed`) checks them at
 //! its own door through this library.
 //!
-//! It does three jobs:
+//! It does four jobs:
 //!
 //! - [`verify`]: check an `Authorization: Bearer <token>` header against a key
 //!   set (`jwks.json`) and, for a service acting on someone's behalf, a grant
 //!   list (`grants.json`). Pure, synchronous, no file or network access.
-//! - [`keyring`]: read and refresh `~/.lex/identity/{jwks.json, grants.json,
-//!   owner.json}` from disk, or stand down cleanly (`Keyring::Off`) when an
-//!   engine such as Pan runs standalone without Subtexture.
+//! - [`keyring`]: read and refresh `identity/{jwks.json, grants.json,
+//!   owner.json, policy.json}` from disk, or stand down cleanly (`Keyring::Off`)
+//!   when an engine such as Pan runs standalone without Subtexture.
 //! - [`access`]: decide whether a verified (or unidentified) caller may read a
 //!   named graph from its `subtexture:owner`, `subtexture:visibility`, and
 //!   `subtexture:readableBy` metadata plus the machine's `Owner`, returning
 //!   `401` vs `403` and RFC 6750 `WWW-Authenticate` headers on refusal.
+//! - [`paths`]: resolve `~/.config/subtexture/` configuration, `stores.toml`,
+//!   `identity/`, `secrets/`, and `~/.local/state/subtexture/` paths uniformly
+//!   across every service, with standalone fallback to `~/.config/<app>/`.
 
 pub mod access;
 pub mod keyring;
+pub mod paths;
 pub mod verify;
 
 pub use access::{check_read, require_scope, Denial, GraphAccess, Visibility};
 pub use keyring::{HostKeys, Keyring, KeyringStatus, Owner};
+pub use paths::SubtexturePaths;
 pub use verify::{
     bearer, verify_caller, verify_caller_with_policy, verify_plain, verify_plain_with_policy,
     www_authenticate_insufficient_scope, www_authenticate_invalid_token, Caller, GrantRecord,

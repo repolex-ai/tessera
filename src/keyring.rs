@@ -29,8 +29,8 @@ impl Policy {
     }
 }
 
-/// The owner of this machine (`~/.lex/identity/owner.json`), recorded by
-/// `git lex identity owner` (goodlux, 2026-11-16). The machine owner is a
+/// The owner of this machine (`owner.json`), recorded by
+/// `git lex identity owner` per goodlux. The machine owner is a
 /// person's identity rather than an agent's and may read every store on the
 /// machine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,9 +249,20 @@ pub enum Keyring {
 }
 
 impl Keyring {
-    /// Build `Keyring::Subtexture` at `~/.lex/identity/jwks.json` under `home`.
+    /// Build `Keyring::Subtexture` using [`crate::paths::SubtexturePaths::from_env`]
+    /// (`$SUBTEXTURE_IDENTITY_DIR` -> `~/.config/subtexture/identity/jwks.json`
+    /// -> `~/.lex/identity/jwks.json`).
+    pub fn subtexture_default() -> Result<Self> {
+        let paths = crate::paths::SubtexturePaths::from_env()?;
+        Ok(Keyring::Subtexture(HostKeys::new(paths.jwks_file())))
+    }
+
+    /// Build `Keyring::Subtexture` under `home`, preferring
+    /// `<home>/.config/subtexture/identity/jwks.json` when present and falling
+    /// back to `<home>/.lex/identity/jwks.json`.
     pub fn subtexture_in_home(home: &Path) -> Self {
-        Keyring::Subtexture(HostKeys::new(home.join(".lex/identity/jwks.json")))
+        let jwks = crate::paths::SubtexturePaths::for_home(home).jwks_file();
+        Keyring::Subtexture(HostKeys::new(jwks))
     }
 
     /// Build `Keyring::Subtexture` from an explicit `jwks.json` path.
