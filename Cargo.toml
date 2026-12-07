@@ -1,9 +1,10 @@
 [package]
 name = "tessera"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.80"
-description = "Check who is asking a Subtexture daemon, and whether they may read or write its named graphs"
+license = "Apache-2.0"
+description = "Check who is asking a Subtexture daemon, whether they may read or write its named graphs, and where shared Subtexture configuration and identity files live"
 repository = "https://github.com/repolex-ai/tessera"
 publish = false
 

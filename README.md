@@ -8,7 +8,8 @@ A *tessera* was the small clay, bone or lead admission token handed to a guest o
 |---|---|---|
 | `verify` | Check an `Authorization: Bearer <token>` header against a key set and, for a service acting under a grant, a grant list | No |
 | `access` | Check whether a caller may read a named graph from its `owner`, `visibility`, and `readableBy` metadata plus the machine's `Owner` | No |
-| `keyring` | Load and refresh `~/.lex/identity/{jwks.json, grants.json, owner.json, policy.json}`, or stand down (`Keyring::Off`) for standalone installs | `std::fs` only |
+| `keyring` | Load and refresh `identity/{jwks.json, grants.json, owner.json, policy.json}`, or stand down (`Keyring::Off`) for standalone installs | `std::fs` only |
+| `paths` | Resolve `~/.config/subtexture/` configs, `stores.toml`, `identity/`, `secrets/`, and `~/.local/state/subtexture/` paths with standalone `~/.config/<app>/` fallback | `Path::exists` only |
 
 tessera opens no sockets, pulls in no HTTP framework and uses no async runtime. It depends on `ed25519-dalek`, `base64`, `serde` and `serde_json` alone — the exact versions already in Syrinx, Pan and git-lex.
 
@@ -40,9 +41,9 @@ if let Some(ref c) = caller {
 
 // Per named graph (from its description in the store's unnamed metadata graph):
 let policy = GraphAccess {
-    owner: Some("https://repolex.ai/7r1pl3f0rc3/tr1pl3x/soul/Soul/tr1pl3x"),
+    owner: Some("https://repolex.ai/acme/owl/soul/Soul/owl"),
     visibility: Visibility::parse(Some("shared"))?,
-    readable_by: &["https://repolex.ai/7r1pl3f0rc3"],
+    readable_by: &["https://repolex.ai/acme"],
 };
 let machine_owner = keyring.owner()?;
 check_read(caller.as_ref(), &policy, machine_owner.as_ref())?;
@@ -50,21 +51,21 @@ check_read(caller.as_ref(), &policy, machine_owner.as_ref())?;
 
 ## What `verify` checks
 
-### Plain identity tokens (`git-lex`, 2026-11-15)
+### Plain identity tokens
 
 1. `alg` is `"EdDSA"`, fixed in code and never chosen by the token's header; `typ` is not `"grant+jwt"`.
 2. `kid` selects which Ed25519 entry in `jwks.json` to try, and nothing more.
 3. The signature passes strict Ed25519 verification (`VerifyingKey::verify_strict`) against that listed key.
 4. `sub` equals the exact address `jwks.json` records for that key (`https://repolex.ai/{squad}/{user}/soul/Soul/{user}`, or `https://repolex.ai/soul/Soul/{id}` on older entries).
-5. `iat <= now + 60`, `exp > now`, and `exp - iat <= max_token_secs` (7 days by default; configurable at runtime via `~/.lex/identity/policy.json` without rebuilding daemons).
+5. `iat <= now + 60`, `exp > now`, and `exp - iat <= max_token_secs` (7 days by default; configurable at runtime via `policy.json` without rebuilding daemons).
 6. `aud == "subtexture"`.
 
-### Service tokens carrying a grant (`git-lex`, 2026-11-17)
+### Service tokens carrying a grant
 
 When a UI server or worker acts for someone, it holds its own Ed25519 key and presents a short-lived JWT carrying a `grant+jwt` signed by the grantor:
 
 1. The inner grant is verified strictly with the grantor's listed key (`typ == "grant+jwt"`, `sub` and `iss` match the grantor's listed address, lifetime 8 to 366 days by default or `min_grant_secs..=max_grant_secs` from `policy.json`, `aud == "subtexture"`, Ed25519 `cnf.jwk`).
-2. The grant's `jti` is on `~/.lex/identity/grants.json` with no `ended` timestamp, matching `grantor`, `service` and `x` (`grants.json` is read on every check so `git lex identity revoke` takes effect immediately).
+2. The grant's `jti` is on `grants.json` with no `ended` timestamp, matching `grantor`, `service` and `x` (`grants.json` is read on every check so `git lex identity revoke` takes effect immediately).
 3. The outer token's signature verifies strictly with `cnf.jwk.x`.
 4. `outer.sub == grant.sub`, `outer.act.sub == service`, and `outer.iss == "service:{service}"`.
 5. The outer token passes `max_token_secs` and does not outlive `grant.exp`.
@@ -74,7 +75,7 @@ Both paths return a [`Caller`] carrying `subject` (the verified Soul IRI), `gene
 
 ## What `access` checks
 
-Each named graph describes itself in its store's unnamed metadata graph (`subtexture 0.6.0`, `2026_11_19_NAMED_GRAPH_DESCRIPTIONS_SPEC.md` Section 12):
+Each named graph describes itself in its store's unnamed metadata graph (`subtexture:NamedGraph`):
 
 - `Visibility::Public` (`"public"`): anyone may read, including `caller == None`.
 - `Visibility::Private` (`"private"`, the default when `subtexture:visibility` is omitted): only the graph's `subtexture:owner` and the machine's `Owner` (`owner.json`) may read.

@@ -4,7 +4,7 @@
 //! key lookup (`kid -> Key`) and, when a service token arrives, a closure that
 //! returns the machine's live grant list (`Grants`).
 //!
-//! ## Plain identity tokens (`git-lex`, 2026-11-15)
+//! ## Plain identity tokens
 //!
 //! Six checks, in order; nothing inside the token chooses what is trusted:
 //!
@@ -16,10 +16,10 @@
 //!    that listed key.
 //! 4. `sub` equals the exact address the key list records for that key.
 //! 5. `iat` is at most 60 seconds in the future, `exp` is in the future, and
-//!    `exp - iat` is at most 24 hours.
+//!    `exp - iat` is at most 7 days (or `max_token_secs` in `policy.json`).
 //! 6. `aud` is `"subtexture"`.
 //!
-//! ## Service tokens carrying a grant (`git-lex`, 2026-11-17)
+//! ## Service tokens carrying a grant
 //!
 //! A UI server or background worker never holds a person's or squaddie's key.
 //! Instead it holds its own Ed25519 key, and the identity it acts for signs a
@@ -30,13 +30,14 @@
 //! 1. The inner grant is checked first against the grantor's listed key: EdDSA,
 //!    `typ == "grant+jwt"`, `kid` on the key list, strict signature check,
 //!    `sub` and `iss` both equal to the grantor's listed address, lifetime
-//!    between 2 and 366 days, `aud == "subtexture"`, and an Ed25519 `cnf.jwk`.
+//!    between 8 and 366 days (or `min_grant_secs..=max_grant_secs` in `policy.json`),
+//!    `aud == "subtexture"`, and an Ed25519 `cnf.jwk`.
 //! 2. The grant's `jti` is present on the machine's `Grants` list with `ended`
 //!    absent, and the record agrees on `grantor` (`kid`), `service` and `x`.
 //! 3. The outer token's signature verifies strictly with `cnf.jwk.x`.
 //! 4. `outer.sub == grant.sub`, `outer.act.sub == service`, and
 //!    `outer.iss == "service:{service}"`.
-//! 5. The outer token's `iat`/`exp` pass the 24-hour window and `exp <= grant.exp`.
+//! 5. The outer token's `iat`/`exp` pass `max_token_secs` and `exp <= grant.exp`.
 //! 6. `outer.aud == "subtexture"`.
 
 use crate::{Error, Result};
@@ -55,7 +56,7 @@ pub const PLATFORM_ROOT: &str = "https://repolex.ai/";
 /// addresses were recorded on `jwks.json`.
 pub const SOUL_IRI: &str = "https://repolex.ai/soul/Soul/";
 /// Default longest token lifetime accepted by a verifier (7 days; overridable
-/// at runtime via `~/.lex/identity/policy.json`, goodlux 2026-11-21).
+/// at runtime via `policy.json` per goodlux).
 pub const MAX_LIFETIME_SECS: u64 = 7 * 24 * 3600;
 /// Clock skew tolerated between signer and verifier (60 seconds).
 pub const SKEW_SECS: u64 = 60;
@@ -158,7 +159,7 @@ pub struct Key {
     /// Raw 32-byte Ed25519 verifying key.
     pub x: [u8; 32],
     /// Exact `sub` address required on tokens and grants signed by this key.
-    /// `None` only on key lists written before 2026-11-19.
+    /// `None` only on legacy unscoped key lists.
     pub sub: Option<String>,
     /// One-word username recorded on the key list, when present.
     pub username: Option<String>,

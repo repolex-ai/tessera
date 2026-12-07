@@ -5,17 +5,16 @@
 //! behalf, *does its grant carry the required scope*).
 //!
 //! Every named graph in a Subtexture store describes itself in the store's
-//! unnamed metadata graph (`2026_11_19_NAMED_GRAPH_DESCRIPTIONS_SPEC.md`,
-//! Section 12):
+//! unnamed metadata graph:
 //!
 //! - `subtexture:owner`: the Soul IRI of the graph's owner; always allowed.
 //! - `subtexture:visibility`: `"private"` (default when omitted), `"shared"`,
 //!   or `"public"`.
 //! - `subtexture:readableBy`: when `"shared"`, zero or more Soul IRIs
-//!   (`https://repolex.ai/7r1pl3f0rc3/w4r3z/soul/Soul/w4r3z`) or squad IRIs
-//!   (`https://repolex.ai/7r1pl3f0rc3`).
+//!   (`https://repolex.ai/acme/owl/soul/Soul/owl`) or squad IRIs
+//!   (`https://repolex.ai/acme`).
 //!
-//! In addition, the machine's recorded [`Owner`] (`~/.lex/identity/owner.json`)
+//! In addition, the machine's recorded [`Owner`] (`owner.json`)
 //! may read every graph on the machine.
 
 use crate::keyring::Owner;
