@@ -28,7 +28,11 @@ pub mod keyring;
 pub mod paths;
 pub mod verify;
 
-pub use access::{check_read, require_scope, Denial, GraphAccess, Visibility};
+pub use access::{
+    check_machine_owner, check_read, check_store_read, check_store_write, evaluate_store_read,
+    permitted_graphs, require_scope, AuthMode, Denial, GraphAccess, GraphDescriptor, StoreIdentity,
+    Visibility,
+};
 pub use keyring::{HostKeys, Keyring, KeyringStatus, Owner};
 pub use paths::SubtexturePaths;
 pub use verify::{
