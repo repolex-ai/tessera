@@ -255,4 +255,85 @@ impl SubtexturePaths {
             self.xdg_state_base.join(app)
         }
     }
+
+    /// Resolve the active [`crate::AuthMode`] (`"permissive"` or `"enforced"`).
+    ///
+    /// Precedence:
+    /// 1. `SUBTEXTURE_AUTH_MODE` environment variable when set and non-empty.
+    /// 2. Top-level `auth_mode` key in [`Self::global_config_file`] (`config.toml`).
+    /// 3. [`crate::AuthMode::Permissive`] when `config.toml` does not exist or omits `auth_mode`.
+    ///
+    /// An unknown or malformed `auth_mode` value always returns `Err` and never
+    /// fails open.
+    pub fn auth_mode(&self) -> Result<crate::AuthMode> {
+        if let Some(raw) = std::env::var_os("SUBTEXTURE_AUTH_MODE") {
+            let text = raw.to_string_lossy();
+            if !text.trim().is_empty() {
+                return crate::AuthMode::parse(&text);
+            }
+        }
+        self.auth_mode_from_file()
+    }
+
+    /// Resolve [`crate::AuthMode`] strictly from [`Self::global_config_file`]
+    /// without consulting `SUBTEXTURE_AUTH_MODE` (useful in deterministic tests).
+    pub fn auth_mode_from_file(&self) -> Result<crate::AuthMode> {
+        let path = self.global_config_file();
+        match std::fs::read_to_string(&path) {
+            Ok(text) => parse_top_level_auth_mode(&text)
+                .map_err(|e| Error(format!("{}: {e}", path.display()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(crate::AuthMode::Permissive),
+            Err(e) => Err(Error(format!("cannot read {}: {e}", path.display()))),
+        }
+    }
+}
+
+fn parse_top_level_auth_mode(toml_text: &str) -> Result<crate::AuthMode> {
+    for raw_line in toml_text.lines() {
+        let line = strip_toml_comment(raw_line).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') {
+            break;
+        }
+        let Some((key, rhs)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "auth_mode" {
+            continue;
+        }
+        let val = rhs.trim();
+        let unquoted = val
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .or_else(|| val.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+            .ok_or_else(|| {
+                Error(format!(
+                    "auth_mode value {val:?} must be a quoted string (\"permissive\" or \"enforced\")"
+                ))
+            })?;
+        return crate::AuthMode::parse(unquoted);
+    }
+    Ok(crate::AuthMode::Permissive)
+}
+
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_double => escaped = true,
+            '"' if !in_single => in_double = !in_double,
+            '\'' if !in_double => in_single = !in_single,
+            '#' if !in_double && !in_single => return &line[..idx],
+            _ => {}
+        }
+    }
+    line
 }
