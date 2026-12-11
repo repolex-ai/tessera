@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.80"
 license = "Apache-2.0"
 description = "Check who is asking a Subtexture daemon, whether they may read or write its named graphs, and where shared Subtexture configuration and identity files live"
-repository = "https://github.com/repolex-ai/tessera"
+repository = "https://github.com/subtexture-org/tessera"
 publish = false
 
 # tessera checks Ed25519 identity tokens, service grants, and named-graph access
