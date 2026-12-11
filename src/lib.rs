@@ -36,10 +36,10 @@ pub use access::{
 pub use keyring::{HostKeys, Keyring, KeyringStatus, Owner};
 pub use paths::SubtexturePaths;
 pub use verify::{
-    bearer, verify_caller, verify_caller_with_policy, verify_plain, verify_plain_with_policy,
-    www_authenticate_insufficient_scope, www_authenticate_invalid_token, Caller, GrantRecord,
-    Grants, Jwks, Key, Policy, AUDIENCE, GRANT_TYP, MAX_GRANT_SECS, MAX_LIFETIME_SECS,
-    MIN_GRANT_SECS, PLATFORM_ROOT, SKEW_SECS, SOUL_IRI,
+    bearer, canonical_platform_iri, verify_caller, verify_caller_with_policy, verify_plain,
+    verify_plain_with_policy, www_authenticate_insufficient_scope, www_authenticate_invalid_token,
+    Caller, GrantRecord, Grants, Jwks, Key, Policy, AUDIENCE, GRANT_TYP, LEGACY_PLATFORM_ROOT,
+    MAX_GRANT_SECS, MAX_LIFETIME_SECS, MIN_GRANT_SECS, PLATFORM_ROOT, SKEW_SECS, SOUL_IRI,
 };
 
 /// Why a token, key list or configuration was refused. Written in plain words

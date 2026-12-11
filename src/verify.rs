@@ -50,11 +50,24 @@ use std::collections::HashMap;
 
 /// The `aud` claim required on every Subtexture token and grant.
 pub const AUDIENCE: &str = "subtexture";
-/// Platform IRI root for Repolex stores and squads.
-pub const PLATFORM_ROOT: &str = "https://repolex.ai/";
+/// Platform IRI root for Subtexture stores and squads.
+pub const PLATFORM_ROOT: &str = "https://subtexture.org/";
+/// Legacy platform IRI root accepted as equivalent during verification.
+pub const LEGACY_PLATFORM_ROOT: &str = "https://repolex.ai/";
 /// Unscoped Soul IRI prefix, used for keys listed before store-scoped `sub`
 /// addresses were recorded on `jwks.json`.
-pub const SOUL_IRI: &str = "https://repolex.ai/soul/Soul/";
+pub const SOUL_IRI: &str = "https://subtexture.org/soul/Soul/";
+
+/// Canonicalize a platform IRI so tokens, grants, and key lists issued under
+/// the legacy `https://repolex.ai/` root compare identically against
+/// `https://subtexture.org/`.
+pub fn canonical_platform_iri(iri: &str) -> String {
+    if let Some(rest) = iri.strip_prefix(LEGACY_PLATFORM_ROOT) {
+        format!("{PLATFORM_ROOT}{rest}")
+    } else {
+        iri.to_string()
+    }
+}
 /// Default longest token lifetime accepted by a verifier (7 days; overridable
 /// at runtime via `policy.json` per goodlux).
 pub const MAX_LIFETIME_SECS: u64 = 7 * 24 * 3600;
@@ -169,7 +182,8 @@ impl Key {
     /// The only `sub` (and, in a grant, `iss`) accepted from this key.
     pub fn subject(&self) -> String {
         self.sub
-            .clone()
+            .as_deref()
+            .map(canonical_platform_iri)
             .unwrap_or_else(|| format!("{SOUL_IRI}{}", self.kid))
     }
 }
@@ -296,7 +310,7 @@ pub struct Caller {
     /// `subject`.
     pub username: Option<String>,
     /// Squad name when `subject` has the store-scoped shape
-    /// `https://repolex.ai/{squad}/{user}/soul/Soul/{user}`.
+    /// `https://subtexture.org/{squad}/{user}/soul/Soul/{user}`.
     pub squad: Option<String>,
     /// Service name (`act.sub`) when the request arrived under a grant; `None`
     /// when the identity acts for itself.
@@ -318,7 +332,7 @@ impl Caller {
             .map_or(true, |words| words.iter().any(|w| w == required_scope))
     }
 
-    /// Squad IRI (`https://repolex.ai/{squad}`) when this caller belongs to a
+    /// Squad IRI (`https://subtexture.org/{squad}`) when this caller belongs to a
     /// squad, for matching against `subtexture:readableBy`.
     pub fn squad_iri(&self) -> Option<String> {
         self.squad
@@ -328,9 +342,12 @@ impl Caller {
 }
 
 /// Parse `(squad, username)` from a store-scoped Soul IRI
-/// `https://repolex.ai/{squad}/{user}/soul/Soul/{user}`.
+/// `https://subtexture.org/{squad}/{user}/soul/Soul/{user}`.
 fn parse_store_scoped_soul(subject: &str) -> (Option<String>, Option<String>) {
-    let Some(rest) = subject.strip_prefix(PLATFORM_ROOT) else {
+    let Some(rest) = subject
+        .strip_prefix(PLATFORM_ROOT)
+        .or_else(|| subject.strip_prefix(LEGACY_PLATFORM_ROOT))
+    else {
         return (None, None);
     };
     let parts: Vec<&str> = rest.split('/').collect();
@@ -575,7 +592,13 @@ fn verify_plain_parts(
         .map_err(|_| Error("the signature does not match the listed key for this squaddie".into()))?;
     // 4. `sub` must equal the exact address recorded on the key list.
     let expected_sub = listed.subject();
-    if t.claims.get("sub").and_then(Value::as_str) != Some(expected_sub.as_str()) {
+    if t.claims
+        .get("sub")
+        .and_then(Value::as_str)
+        .map(canonical_platform_iri)
+        .as_deref()
+        != Some(expected_sub.as_str())
+    {
         return Err(Error(
             "the token says it is a different squaddie than the one whose key signed it".into(),
         ));
@@ -622,8 +645,14 @@ fn verify_service(
             )
         })?;
     let grantor = listed.subject();
-    if text(&g.claims, "sub").as_deref() != Some(grantor.as_str())
-        || text(&g.claims, "iss").as_deref() != Some(grantor.as_str())
+    if text(&g.claims, "sub")
+        .map(|s| canonical_platform_iri(&s))
+        .as_deref()
+        != Some(grantor.as_str())
+        || text(&g.claims, "iss")
+            .map(|s| canonical_platform_iri(&s))
+            .as_deref()
+            != Some(grantor.as_str())
     {
         return Err(Error(
             "the grant says it is from a different identity than the one whose key signed it"

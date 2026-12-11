@@ -11,8 +11,8 @@
 //! - `subtexture:visibility`: `"private"` (default when omitted), `"shared"`,
 //!   or `"public"`.
 //! - `subtexture:readableBy`: when `"shared"`, zero or more Soul IRIs
-//!   (`https://repolex.ai/acme/owl/soul/Soul/owl`) or squad IRIs
-//!   (`https://repolex.ai/acme`).
+//!   (`https://subtexture.org/acme/owl/soul/Soul/owl`) or squad IRIs
+//!   (`https://subtexture.org/acme`).
 //!
 //! In addition, the machine's recorded [`Owner`] (`owner.json`)
 //! may read every graph on the machine.
@@ -200,7 +200,7 @@ pub fn require_scope(caller: &Caller, required_scope: &str) -> std::result::Resu
 /// 3. Machine owner (`machine_owner.matches(caller)`): allowed.
 /// 4. Graph owner (`graph.owner == Some(caller.subject)`): allowed.
 /// 5. `Visibility::Shared`: allowed if `graph.readable_by` contains
-///    `caller.subject` or the caller's squad IRI (`https://repolex.ai/{squad}`).
+///    `caller.subject` or the caller's squad IRI (`https://subtexture.org/{squad}`).
 /// 6. Everything else: refused with [`Denial::Forbidden`] (`403`).
 pub fn check_read(
     caller: Option<&Caller>,
@@ -218,16 +218,23 @@ pub fn check_read(
     if machine_owner.is_some_and(|mo| mo.matches(caller)) {
         return Ok(());
     }
-    if graph.owner == Some(caller.subject.as_str()) {
+    let caller_sub = crate::verify::canonical_platform_iri(&caller.subject);
+    if graph
+        .owner
+        .map(crate::verify::canonical_platform_iri)
+        .as_deref()
+        == Some(caller_sub.as_str())
+    {
         return Ok(());
     }
     if graph.visibility == Visibility::Shared {
         let squad_iri = caller.squad_iri();
         let listed = graph.readable_by.iter().any(|entry| {
-            *entry == caller.subject
+            let norm = crate::verify::canonical_platform_iri(entry);
+            norm == caller_sub
                 || squad_iri
                     .as_deref()
-                    .is_some_and(|sq| entry.trim_end_matches('/') == sq)
+                    .is_some_and(|sq| norm.trim_end_matches('/') == sq)
         });
         if listed {
             return Ok(());
@@ -310,7 +317,7 @@ impl<'a> StoreIdentity<'a> {
         self
     }
 
-    /// Canonical Soul IRI (`https://repolex.ai/{org}/{store}/soul/Soul/{store}`)
+    /// Canonical Soul IRI (`https://subtexture.org/{org}/{store}/soul/Soul/{store}`)
     /// for the identity owning this store.
     pub fn owner_soul_iri(&self) -> String {
         format!(
@@ -333,7 +340,7 @@ impl<'a> StoreIdentity<'a> {
         {
             return true;
         }
-        caller.subject == self.owner_soul_iri()
+        crate::verify::canonical_platform_iri(&caller.subject) == self.owner_soul_iri()
     }
 }
 
@@ -544,7 +551,7 @@ mod tests {
         scope: Option<&[&str]>,
     ) -> Caller {
         Caller {
-            subject: format!("https://repolex.ai/{squad}/{user}/soul/Soul/{user}"),
+            subject: format!("https://subtexture.org/{squad}/{user}/soul/Soul/{user}"),
             genesis: genesis.to_string(),
             username: Some(user.to_string()),
             squad: Some(squad.to_string()),
@@ -584,7 +591,7 @@ mod tests {
     fn enforced_isolates_private_sibling_graphs_and_blocks_peer_writes() {
         let store = StoreIdentity::new("alpha", "alice").with_genesis(Some("aaaa1111"));
         let owner_record = Owner {
-            owner: "https://repolex.ai/alpha/hostowner/soul/Soul/hostowner".into(),
+            owner: "https://subtexture.org/alpha/hostowner/soul/Soul/hostowner".into(),
             genesis: "00009999".into(),
             since: 1,
         };
@@ -602,18 +609,18 @@ mod tests {
 
         let graphs = vec![
             GraphDescriptor {
-                graph: "https://repolex.ai/alpha/alice/pan/NamedGraph/private".into(),
+                graph: "https://subtexture.org/alpha/alice/pan/NamedGraph/private".into(),
                 kind: Some("private-notes".into()),
                 owner: None,
                 visibility: Visibility::Private,
                 readable_by: vec![],
             },
             GraphDescriptor {
-                graph: "https://repolex.ai/alpha/alice/pan/NamedGraph/shared".into(),
+                graph: "https://subtexture.org/alpha/alice/pan/NamedGraph/shared".into(),
                 kind: Some("squad-gallery".into()),
                 owner: None,
                 visibility: Visibility::Shared,
-                readable_by: vec!["https://repolex.ai/alpha".into()],
+                readable_by: vec!["https://subtexture.org/alpha".into()],
             },
         ];
 

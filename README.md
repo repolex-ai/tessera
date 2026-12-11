@@ -41,9 +41,9 @@ if let Some(ref c) = caller {
 
 // Per named graph (from its description in the store's unnamed metadata graph):
 let policy = GraphAccess {
-    owner: Some("https://repolex.ai/acme/owl/soul/Soul/owl"),
+    owner: Some("https://subtexture.org/acme/owl/soul/Soul/owl"),
     visibility: Visibility::parse(Some("shared"))?,
-    readable_by: &["https://repolex.ai/acme"],
+    readable_by: &["https://subtexture.org/acme"],
 };
 let machine_owner = keyring.owner()?;
 check_read(caller.as_ref(), &policy, machine_owner.as_ref())?;
@@ -56,7 +56,7 @@ check_read(caller.as_ref(), &policy, machine_owner.as_ref())?;
 1. `alg` is `"EdDSA"`, fixed in code and never chosen by the token's header; `typ` is not `"grant+jwt"`.
 2. `kid` selects which Ed25519 entry in `jwks.json` to try, and nothing more.
 3. The signature passes strict Ed25519 verification (`VerifyingKey::verify_strict`) against that listed key.
-4. `sub` equals the exact address `jwks.json` records for that key (`https://repolex.ai/{squad}/{user}/soul/Soul/{user}`, or `https://repolex.ai/soul/Soul/{id}` on older entries).
+4. `sub` equals the exact address `jwks.json` records for that key (`https://subtexture.org/{squad}/{user}/soul/Soul/{user}`, or `https://subtexture.org/soul/Soul/{id}` on older entries).
 5. `iat <= now + 60`, `exp > now`, and `exp - iat <= max_token_secs` (7 days by default; configurable at runtime via `policy.json` without rebuilding daemons).
 6. `aud == "subtexture"`.
 
@@ -79,7 +79,7 @@ Each named graph describes itself in its store's unnamed metadata graph (`subtex
 
 - `Visibility::Public` (`"public"`): anyone may read, including `caller == None`.
 - `Visibility::Private` (`"private"`, the default when `subtexture:visibility` is omitted): only the graph's `subtexture:owner` and the machine's `Owner` (`owner.json`) may read.
-- `Visibility::Shared` (`"shared"`): readable by `owner`, the machine's `Owner`, any Soul IRI listed in `subtexture:readableBy`, and any caller whose squad IRI (`https://repolex.ai/{squad}`) is listed in `subtexture:readableBy`.
+- `Visibility::Shared` (`"shared"`): readable by `owner`, the machine's `Owner`, any Soul IRI listed in `subtexture:readableBy`, and any caller whose squad IRI (`https://subtexture.org/{squad}`) is listed in `subtexture:readableBy`.
 
 Refusals return [`Denial::Unauthenticated`] (`401` when `caller` is `None`) or [`Denial::Forbidden`] / [`Denial::InsufficientScope`] (`403` when `caller` is known), along with RFC 6750 `WWW-Authenticate` header values.
 
