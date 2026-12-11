@@ -79,7 +79,7 @@ fn good_plain_token_identifies_caller() {
 
 #[test]
 fn store_scoped_subject_populates_squad_and_username() {
-    const SUB: &str = "https://repolex.ai/acme/owl/soul/Soul/owl";
+    const SUB: &str = "https://subtexture.org/acme/owl/soul/Soul/owl";
     let key_lookup = |kid: &str| {
         if kid == ME {
             Ok(Key {
@@ -104,7 +104,7 @@ fn store_scoped_subject_populates_squad_and_username() {
     assert_eq!(caller.squad.as_deref(), Some("acme"));
     assert_eq!(
         caller.squad_iri().as_deref(),
-        Some("https://repolex.ai/acme")
+        Some("https://subtexture.org/acme")
     );
 }
 
@@ -481,7 +481,7 @@ fn host_keys_reloads_on_new_squaddie_and_live_address_switch() {
     );
 
     // Switch ME to store-scoped address AND add OTHER while daemon is running.
-    const NEW_SUB: &str = "https://repolex.ai/acme/crow/soul/Soul/crow";
+    const NEW_SUB: &str = "https://subtexture.org/acme/crow/soul/Soul/crow";
     write_jwks(json!([
         { "kty": "OKP", "crv": "Ed25519", "kid": ME, "x": x1, "sub": NEW_SUB, "username": "crow" },
         { "kty": "OKP", "crv": "Ed25519", "kid": OTHER, "x": x2 }
@@ -532,8 +532,8 @@ fn host_keys_reloads_on_new_squaddie_and_live_address_switch() {
 fn named_graph_visibility_owner_readable_by_and_machine_owner() {
     let make_caller = |genesis: &str, squad: Option<&str>, user: &str, scope: Option<Vec<&str>>| {
         let subject = match squad {
-            Some(sq) => format!("https://repolex.ai/{sq}/{user}/soul/Soul/{user}"),
-            None => format!("https://repolex.ai/soul/Soul/{user}"),
+            Some(sq) => format!("https://subtexture.org/{sq}/{user}/soul/Soul/{user}"),
+            None => format!("https://subtexture.org/soul/Soul/{user}"),
         };
         Caller {
             subject,
@@ -610,8 +610,8 @@ fn named_graph_visibility_owner_readable_by_and_machine_owner() {
         401
     );
 
-    // 3. Shared graph with whole squad IRI (`https://repolex.ai/acme`) in `readableBy`.
-    let readers_squad = ["https://repolex.ai/acme"];
+    // 3. Shared graph with whole squad IRI (`https://subtexture.org/acme`) in `readableBy`.
+    let readers_squad = ["https://subtexture.org/acme"];
     let shared_with_squad = GraphAccess {
         owner: Some(&owl.subject),
         visibility: Visibility::Shared,
@@ -846,4 +846,38 @@ fn subtexture_paths_resolves_standalone_and_umbrella_layouts() {
     assert_eq!(overridden.identity_dir(), custom_id);
 
     std::fs::remove_dir_all(&home).ok();
+}
+
+#[test]
+fn legacy_repolex_ai_token_and_readable_by_match_subtexture_org_identities() {
+    const NEW_SUB: &str = "https://subtexture.org/acme/owl/soul/Soul/owl";
+    const OLD_SUB: &str = "https://repolex.ai/acme/owl/soul/Soul/owl";
+    let key_lookup = |kid: &str| {
+        if kid == ME {
+            Ok(Key {
+                kid: ME.into(),
+                x: key(1).verifying_key().to_bytes(),
+                sub: Some(NEW_SUB.into()),
+                username: Some("owl".into()),
+            })
+        } else {
+            list(kid)
+        }
+    };
+    let legacy_tok = sign(
+        &key(1),
+        header(ME),
+        json!({ "iss": OLD_SUB, "sub": OLD_SUB, "aud": AUDIENCE, "iat": NOW, "exp": NOW + 60 }),
+    );
+    let caller = verify_plain(&legacy_tok, key_lookup, NOW).unwrap();
+    assert_eq!(caller.subject, NEW_SUB);
+    assert_eq!(caller.squad.as_deref(), Some("acme"));
+    assert_eq!(caller.squad_iri().as_deref(), Some("https://subtexture.org/acme"));
+
+    let legacy_shared = GraphAccess {
+        owner: Some("https://repolex.ai/acme/crow/soul/Soul/crow"),
+        visibility: Visibility::Shared,
+        readable_by: &["https://repolex.ai/acme"],
+    };
+    assert!(check_read(Some(&caller), &legacy_shared, None).is_ok());
 }

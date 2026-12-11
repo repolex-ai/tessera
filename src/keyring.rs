@@ -67,7 +67,9 @@ impl Owner {
     /// Whether `caller` is this machine's owner, matched by stable `genesis`
     /// (`kid`) or by `owner` (`sub`).
     pub fn matches(&self, caller: &Caller) -> bool {
-        caller.genesis == self.genesis || caller.subject == self.owner
+        caller.genesis == self.genesis
+            || crate::verify::canonical_platform_iri(&caller.subject)
+                == crate::verify::canonical_platform_iri(&self.owner)
     }
 }
 
