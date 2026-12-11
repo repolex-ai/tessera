@@ -17,7 +17,7 @@ tessera opens no sockets, pulls in no HTTP framework and uses no async runtime. 
 
 ```toml
 [dependencies]
-tessera = { git = "https://github.com/repolex-ai/tessera" }
+tessera = { git = "https://github.com/subtexture-org/tessera" }
 ```
 
 ```rust
